@@ -121,7 +121,7 @@ export function dashboard(user: User, links: LinkSummary[], base: string) {
     : '';
   const cards = links.map((l) => {
     const ctr = l.views ? Math.round((l.clicks / l.views) * 100) : 0;
-    const url = `${base}/l/${l.slug}`;
+    const url = user.domain ? `https://${user.domain}/${l.slug}` : `${base}/l/${l.slug}`;
     return h`<div class="card linkcard">
       <div class="top">
         ${l.artwork_url ? h`<img src="${l.artwork_url}" alt="">` : h`<div class="ph"></div>`}
@@ -214,7 +214,7 @@ export function editor(user: User, f: LinkForm, base: string, opts: { msg?: { er
               <div class="field"><label>Artiste</label><input name="artist" required value="${f.artist}" id="f-artist"></div>
             </div>
             <div class="field"><label>Pochette</label><div class="artin"><img id="art-img" src="${f.artwork_url || 'data:,'}" alt="" class="${f.artwork_url ? 'on' : ''}"><input name="artwork_url" value="${f.artwork_url}" id="f-art" placeholder="Lien https://… ou importe une image"><button type="button" class="btn ghost" id="art-pick">Importer</button><input type="file" id="art-file" accept="image/jpeg,image/png,image/webp,image/avif" hidden></div><div class="hint" id="art-status">Image carrée recadrée automatiquement (playlist, sortie pas encore en ligne…).</div></div>
-            <div class="field"><label>Adresse du lien</label><div class="slugin"><span>${host}/l/</span><input name="slug" required pattern="[a-z0-9-]{3,60}" value="${f.slug}" placeholder="artiste-titre"></div><div class="hint">Minuscules, chiffres et tirets.</div></div>
+            <div class="field"><label>Adresse du lien</label><div class="slugin"><span>${user.domain ? `${user.domain}/` : `${host}/l/`}</span><input name="slug" required pattern="[a-z0-9-]{3,60}" value="${f.slug}" placeholder="artiste-titre"></div><div class="hint">Minuscules, chiffres et tirets.</div></div>
           </div>
           ${appearancePanel(f)}
           <div class="card panel">

@@ -27,6 +27,8 @@ export type User = {
   pixel_id: string | null;
   capi_token: string | null;
   test_event_code: string | null;
+  /** Domaine personnel des smart links (ex. haikogio.fr), s'il en a un. */
+  domain?: string | null;
   /** Compte ouvert par l'équipe depuis /admin (affiche le bandeau « Mode admin »). */
   admin?: boolean;
 };

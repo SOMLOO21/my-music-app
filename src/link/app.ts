@@ -20,6 +20,7 @@ import { publicPage } from './views/public';
 import { sanitizeTheme } from './theme';
 import { customKey, parseCustomLinks, sanitizeCustomLinks } from './custom-links';
 import { h, layout } from './html';
+import { HOME_SLUG, customHost } from './domains';
 
 type AppEnv = { Variables: { user: User } };
 type Owner = Pick<User, 'pixel_id' | 'capi_token' | 'test_event_code'>;
@@ -43,7 +44,9 @@ async function loadUser(): Promise<User | null> {
     .bind(u.id)
     .first<Owner>();
   const adminAs = (await cookies()).get(ADMIN_AS_COOKIE)?.value;
+  const domain = await db.prepare('SELECT host FROM ml_domains WHERE user_id = ? LIMIT 1').bind(u.id).first<{ host: string }>();
   return {
+    domain: domain?.host ?? null,
     id: u.id, name: u.firstName, pseudo: u.pseudo,
     pixel_id: s?.pixel_id ?? null, capi_token: s?.capi_token ?? null, test_event_code: s?.test_event_code ?? null,
     admin: Boolean(adminAs && decodeURIComponent(adminAs) === u.pseudo),
@@ -237,7 +240,8 @@ app.post('/l/t', async (c) => {
 
 app.get('/l/go/:slug/:platform', async (c) => {
   const row = await linkWithOwner(c.req.param('slug'));
-  if (!row) return c.redirect('/');
+  const owner = await domainOwner(c);
+  if (!row || owner === null || (owner && row.link.user_id !== owner)) return c.redirect('/');
   const param = c.req.param('platform');
   let target: { url: string; key: string; event: string; label: string } | null = null;
   if (param.startsWith('c-')) {
@@ -272,8 +276,15 @@ app.get('/l/go/:slug/:platform', async (c) => {
 app.get('/l/:slug', async (c) => {
   const slug = c.req.param('slug').toLowerCase();
   if (RESERVED.has(slug)) return c.notFound();
+  // Domaine personnel (ex. haikogio.fr) : uniquement les liens de son artiste
+  const owner = await domainOwner(c);
+  if (owner === null) return c.notFound();
+  if (owner && slug === HOME_SLUG) {
+    const last = await db.prepare('SELECT slug FROM ml_links WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').bind(owner).first<{ slug: string }>();
+    return last ? c.redirect(`/${last.slug}`) : c.notFound();
+  }
   const row = await linkWithOwner(slug);
-  if (!row) return c.notFound();
+  if (!row || (owner && row.link.user_id !== owner)) return c.notFound();
 
   const source = detectSource(new URL(c.req.url), c.req.header('referer'), c.req.header('user-agent') || '');
   if (!BOT_UA.test(c.req.header('user-agent') || '')) later(logEvent(c, row.link.id, 'view', null, source));
@@ -295,6 +306,14 @@ app.notFound((c) =>
 // ───────────── Helpers ─────────────
 async function ownLink(c: Context<AppEnv>) {
   return db.prepare('SELECT * FROM ml_links WHERE id = ? AND user_id = ?').bind(c.req.param('id'), c.get('user').id).first<Link>();
+}
+
+/** Artiste du domaine personnel demandé : undefined sur My Music App, null si le domaine n'est attribué à personne. */
+async function domainOwner(c: Context): Promise<string | null | undefined> {
+  const host = customHost(c.req.header('host'));
+  if (!host) return undefined;
+  const row = await db.prepare('SELECT user_id FROM ml_domains WHERE host = ?').bind(host).first<{ user_id: string }>();
+  return row?.user_id ?? null;
 }
 
 async function linkWithOwner(slug: string) {

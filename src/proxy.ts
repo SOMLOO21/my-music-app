@@ -6,6 +6,7 @@
 // En local (`npm run dev`) sans SITE_PASSWORD, tout reste ouvert.
 // (Next.js 16 : ce fichier remplace l'ancien middleware.ts.)
 import { NextResponse, type NextRequest } from "next/server";
+import { HOME_SLUG, customHost } from "@/link/domains";
 
 // Seules ces zones demandent le mot de passe ; tout le reste (fil, icônes…) est public.
 const PROTECTED = ["/admin", "/partager", "/api"];
@@ -15,8 +16,20 @@ const PUBLIC_API = ["/api/account", "/api/favorites", "/api/drop"];
 const under = (pathname: string, prefixes: string[]) =>
   prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
+// Domaine personnel d'un artiste (ex. haikogio.fr) : seuls ses smart links y sont servis.
+// haikogio.fr/<titre> → /l/<titre> ; le reste du site n'y est pas accessible.
+function customDomain(req: NextRequest, pathname: string) {
+  if (pathname.startsWith("/l/") || pathname.startsWith("/_next/")) return NextResponse.next();
+  const slug = pathname === "/" ? HOME_SLUG : /^\/[a-zA-Z0-9-]{1,60}\/?$/.test(pathname) ? pathname.replace(/^\/|\/$/g, "") : null;
+  if (!slug) return new NextResponse("Page introuvable.", { status: 404 });
+  const url = req.nextUrl.clone();
+  url.pathname = `/l/${slug}`;
+  return NextResponse.rewrite(url);
+}
+
 export function proxy(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
+  if (customHost(req.headers.get("host"))) return customDomain(req, pathname);
   if (!under(pathname, PROTECTED) || under(pathname, PUBLIC_API)) return NextResponse.next();
 
   const password = process.env.SITE_PASSWORD;
