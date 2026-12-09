@@ -134,7 +134,6 @@ export function publicPage(link: Link, opts: PublicOpts) {
       <div class="section-title">Écouter</div>
       <div class="grid">${cells}</div>
       ${customs.length ? h`<div class="section-title" style="margin-top:28px">Plus</div><div class="grid">${customs}</div>` : ''}
-      <div class="foot">Créé avec ${opts.appName}</div>
     </section>
   </main>
   ${opts.pixelId && !opts.preview ? h`<div class="consent" id="consent" role="dialog" aria-modal="true" aria-labelledby="consent-title">
