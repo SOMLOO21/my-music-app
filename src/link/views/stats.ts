@@ -64,6 +64,7 @@ function donut(slices: Slice[], centerLabel: string): Safe {
 }
 
 const CSS = `
+.reset{display:flex;justify-content:flex-end;margin:-14px 0 18px}.reset .btn{height:34px;font-size:13px}
 .stats{grid-template-columns:repeat(3,1fr)}
 .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .filters select{width:auto;min-width:220px;height:40px}
@@ -149,6 +150,9 @@ export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number
         <div class="seg-btns">${[7, 30, 90].map((d) => h`<a href="${qs({ days: d })}" class="${d === opts.days ? 'on' : ''}">${d} j</a>`)}</div>
       </form>
     </div>
+    ${opts.linkId !== 'all'
+      ? h`<form method="post" action="/link/links/${opts.linkId}/reset-stats" class="reset" onsubmit="return confirm('Remettre à zéro toutes les statistiques de ce smart link ? Les ouvertures et clics enregistrés seront effacés définitivement (tes données côté Meta ne changent pas).')"><button type="submit" class="btn ghost">Remettre les stats à zéro</button></form>`
+      : ''}
 
     <div class="stats">
       <div class="card stat"><b>${fmt(s.views)}</b><span>Ouvertures du smart link</span></div>

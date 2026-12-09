@@ -146,6 +146,14 @@ app.post('/link/links/:id/delete', async (c) => {
   return c.redirect('/link');
 });
 
+// Remise à zéro des statistiques d'un smart link (le lien et ses réglages restent)
+app.post('/link/links/:id/reset-stats', async (c) => {
+  const link = await ownLink(c);
+  if (!link) return c.notFound();
+  await db.prepare('DELETE FROM ml_events WHERE link_id = ?').bind(link.id).run();
+  return c.redirect(`/link/stats?link=${link.id}`);
+});
+
 app.get('/link/links/:id/stats', (c) => c.redirect(`/link/stats?link=${c.req.param('id')}`));
 
 app.get('/link/stats', async (c) => {
