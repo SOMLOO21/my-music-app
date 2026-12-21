@@ -26,6 +26,8 @@ export type GlobalStats = {
   sources: { key: string; views: number; clicks: number }[];
   daily: { day: string; views: number; clicks: number }[];
   links: LinkRow[];
+  /** Fenêtre cookies : affichée, acceptée, refusée (sans réponse = affichée − acceptée − refusée). */
+  consent: { shown: number; granted: number; denied: number };
 };
 
 type Slice = { label: string; value: number; color: string; icon?: string };
@@ -65,7 +67,7 @@ function donut(slices: Slice[], centerLabel: string): Safe {
 
 const CSS = `
 .reset{display:flex;justify-content:flex-end;margin:-14px 0 18px}.reset .btn{height:34px;font-size:13px}
-.stats{grid-template-columns:repeat(3,1fr)}
+.stats{grid-template-columns:repeat(4,1fr)}.stat small{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
 .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .filters select{width:auto;min-width:220px;height:40px}
 .seg-btns{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
@@ -106,7 +108,7 @@ const CSS = `
 .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px}
 #tip{position:fixed;pointer-events:none;background:#0f172a;color:#fff;font-size:12px;font-weight:500;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:50;white-space:nowrap}
 @media (max-width:1100px){.pies{grid-template-columns:1fr}}
-@media (max-width:560px){.stats{grid-template-columns:1fr}.pie{grid-template-columns:1fr;justify-items:center}.filters select{min-width:0;width:100%}}
+@media (max-width:860px){.stats{grid-template-columns:1fr 1fr}}@media (max-width:560px){.stats{grid-template-columns:1fr}.pie{grid-template-columns:1fr;justify-items:center}.filters select{min-width:0;width:100%}}
 `;
 
 export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number; linkId: string; allLinks: { id: string; title: string; artist: string }[] }) {
@@ -158,6 +160,7 @@ export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number
       <div class="card stat"><b>${fmt(s.views)}</b><span>Ouvertures du smart link</span></div>
       <div class="card stat"><b>${fmt(s.clicks)}</b><span>Clics vers les plateformes</span></div>
       <div class="card stat"><b>${ctr} %</b><span>Taux de clic</span></div>
+      <div class="card stat" title="Parmi les visiteurs à qui la fenêtre cookies a été proposée"><b>${s.consent.shown ? `${pct(s.consent.granted, s.consent.shown)} %` : '—'}</b><span>Cookies acceptés</span>${s.consent.shown ? h`<small>${fmt(s.consent.granted)} acceptés · ${fmt(s.consent.denied)} refusés · ${fmt(Math.max(0, s.consent.shown - s.consent.granted - s.consent.denied))} sans réponse</small>` : h`<small>Pas encore de données</small>`}</div>
     </div>
 
     <div class="pies">

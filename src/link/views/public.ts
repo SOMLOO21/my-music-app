@@ -148,7 +148,7 @@ export function publicPage(link: Link, opts: PublicOpts) {
       <p class="small">Ton choix est gardé 6 mois. Cookies Meta (Facebook / Instagram).</p>
     </div>
   </div>` : ''}
-  <script>window.MML=${json({ slug: link.slug, pixel: opts.preview ? null : opts.pixelId, preview: Boolean(opts.preview) })};</script>
+  <script>window.MML=${json({ slug: link.slug, pixel: opts.preview ? null : opts.pixelId, preview: Boolean(opts.preview), source: opts.source })};</script>
   <script>${raw(CLIENT_JS)}</script>`;
 
   return layout({
@@ -196,14 +196,35 @@ const CLIENT_JS = `
     }, 1200);
   }
 
+  // Statistiques internes (anonymes) : envoyées seulement quand la page est vraiment affichée
+  function beacon(path, data){
+    if(M.preview) return;
+    var body=JSON.stringify(Object.assign({slug:M.slug,s:M.source},data||{}));
+    try{ if(navigator.sendBeacon && navigator.sendBeacon(path,new Blob([body],{type:'application/json'}))) return; }catch(e){}
+    fetch(path,{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:body}).catch(function(){});
+  }
+  function whenShown(fn){
+    if(document.prerendering){ document.addEventListener('prerenderingchange',function(){whenShown(fn)},{once:true}); return; }
+    if(document.visibilityState==='visible'){ fn(); return; }
+    document.addEventListener('visibilitychange',function v(){ if(document.visibilityState==='visible'){ document.removeEventListener('visibilitychange',v); fn(); } });
+  }
+  // Une fois par visiteur et par lien toutes les 30 min (retour depuis Spotify, rechargement… non recomptés)
+  function once(k, fn){
+    var now=Date.now(), last=0;
+    try{ last=+localStorage.getItem(k)||0; }catch(e){}
+    if(now-last>30*60000){ try{ localStorage.setItem(k,String(now)); }catch(e){} fn(); }
+  }
+  whenShown(function(){ once('mml_v_'+M.slug, function(){ beacon('/l/v'); }); });
+
   var banner = document.getElementById('consent');
   if(M.pixel){
     var state = getC(COOKIE);
     if(state==='granted') loadPixel();
-    else if(!state && banner){ banner.style.display='flex'; document.body.classList.add('consent-open'); }
+    else if(!state && banner){ banner.style.display='flex'; document.body.classList.add('consent-open'); whenShown(function(){ once('mml_cs_'+M.slug, function(){ beacon('/l/c',{choice:'shown'}); }); }); }
   }
   document.querySelectorAll('[data-consent]').forEach(function(b){
     b.addEventListener('click', function(){
+      beacon('/l/c',{choice:b.dataset.consent});
       setC(COOKIE, b.dataset.consent, 180);
       banner.style.display='none'; document.body.classList.remove('consent-open');
       if(b.dataset.consent==='granted') loadPixel();

@@ -28,7 +28,7 @@ type Owner = Pick<User, 'pixel_id' | 'capi_token' | 'test_event_code'>;
 const app = new Hono<AppEnv>();
 const db = sql;
 // Sous-chemins de /l/ qui ne peuvent pas servir d'adresse de smart link
-const RESERVED = new Set(['go', 't', 'media', 'admin', 'api', 'link', 'compte', 'inspire']);
+const RESERVED = new Set(['go', 't', 'v', 'c', 'media', 'admin', 'api', 'link', 'compte', 'inspire']);
 const BOT_UA = /bot|crawler|spider|facebookexternalhit|meta-externalagent|preview|slurp|whatsapp|telegram/i;
 const html = (c: Context, page: unknown, status = 200) => c.html(String(page), status as 200);
 const newId = () => crypto.randomUUID().replace(/-/g, '');
@@ -246,6 +246,25 @@ app.post('/l/t', async (c) => {
   return c.body(null, 204);
 });
 
+// Ouverture réellement affichée (envoyée par la page, une fois par visiteur et par lien toutes les 30 min)
+const SOURCE_RE = /^[a-z0-9_.-]{1,40}$/;
+app.post('/l/v', async (c) => {
+  const b = await c.req.json<{ slug?: string; s?: string }>().catch(() => null);
+  if (!b?.slug || BOT_UA.test(c.req.header('user-agent') || '')) return c.body(null, 204);
+  const row = await linkWithOwner(String(b.slug));
+  if (row) later(logEvent(c, row.link.id, 'view', null, SOURCE_RE.test(String(b.s)) ? String(b.s) : 'direct'));
+  return c.body(null, 204);
+});
+
+// Fenêtre cookies : affichée / acceptée / refusée (statistique « Cookies acceptés »)
+app.post('/l/c', async (c) => {
+  const b = await c.req.json<{ slug?: string; choice?: string; s?: string }>().catch(() => null);
+  if (!b?.slug || !['shown', 'granted', 'denied'].includes(String(b.choice)) || BOT_UA.test(c.req.header('user-agent') || '')) return c.body(null, 204);
+  const row = await linkWithOwner(String(b.slug));
+  if (row) later(logEvent(c, row.link.id, 'consent', String(b.choice), SOURCE_RE.test(String(b.s)) ? String(b.s) : 'direct'));
+  return c.body(null, 204);
+});
+
 app.get('/l/go/:slug/:platform', async (c) => {
   const row = await linkWithOwner(c.req.param('slug'));
   const owner = await domainOwner(c);
@@ -294,8 +313,9 @@ app.get('/l/:slug', async (c) => {
   const row = await linkWithOwner(slug);
   if (!row || (owner && row.link.user_id !== owner)) return c.notFound();
 
+  // L'ouverture n'est plus comptée ici mais par la page elle-même (POST /l/v) une fois réellement affichée :
+  // les préchargements (pubs Meta, navigateurs), robots sans JavaScript et rechargements ne gonflent plus les stats.
   const source = detectSource(new URL(c.req.url), c.req.header('referer'), c.req.header('user-agent') || '');
-  if (!BOT_UA.test(c.req.header('user-agent') || '')) later(logEvent(c, row.link.id, 'view', null, source));
   c.header('cache-control', 'no-store');
   return html(c, publicPage(row.link, { pixelId: row.owner.pixel_id, source, appName: env.APP_NAME, origin: appUrl(c.req.raw) }));
 });
@@ -405,7 +425,7 @@ async function loadStats(userId: string, linkId: string, days: number): Promise<
   const one = linkId !== 'all';
   const scope = `FROM ml_events e JOIN ml_links l ON l.id = e.link_id WHERE l.user_id = ? AND e.created_at >= ?${one ? ' AND l.id = ?' : ''}`;
   const q = (query: string) => db.prepare(query).bind(...(one ? [userId, since, linkId] : [userId, since])).all<any>();
-  const [totals, platforms, sources, daily, links] = await Promise.all([
+  const [totals, platforms, sources, daily, links, consent] = await Promise.all([
     q(`SELECT e.type, COUNT(*) AS n ${scope} GROUP BY e.type`),
     q(`SELECT e.platform AS key, COUNT(*) AS n ${scope} AND e.type = 'click' GROUP BY e.platform`),
     q(`SELECT e.source, SUM(e.type = 'view') AS views, SUM(e.type = 'click') AS clicks ${scope} GROUP BY e.source`),
@@ -426,7 +446,9 @@ async function loadStats(userId: string, linkId: string, days: number): Promise<
       )
       .bind(...(one ? [since, userId, linkId] : [since, userId]))
       .all<any>(),
+    q(`SELECT e.platform AS choice, COUNT(*) AS n ${scope} AND e.type = 'consent' GROUP BY e.platform`),
   ]);
+  const c = Object.fromEntries(consent.results.map((r) => [r.choice, Number(r.n ?? 0)]));
   const num = (v: unknown) => Number(v ?? 0);
   const t = Object.fromEntries(totals.results.map((r) => [r.type, num(r.n)]));
 
@@ -468,6 +490,7 @@ async function loadStats(userId: string, linkId: string, days: number): Promise<
     sources: [...grouped.values()],
     daily: filled,
     links: linkRows,
+    consent: { shown: c.shown ?? 0, granted: c.granted ?? 0, denied: c.denied ?? 0 },
   };
 }
 
