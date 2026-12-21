@@ -84,9 +84,35 @@ export function shell(user: User | null, title: string, body: Safe, active = '',
     }</nav></div></header>`;
   // Compte ouvert par l'équipe depuis /admin : bandeau bien visible pour ne pas confondre avec son propre compte
   const adminBar = user?.admin
-    ? h`<div class="adminbar"><span>🛠 Mode admin · tu es dans le compte de <b>@${user.pseudo}</b></span><a href="/link/admin-exit">Revenir à l'admin</a></div>`
+    ? h`<div class="adminbar"><span>🛠 Mode admin · tu es dans le compte de <b>@${user.pseudo}</b></span><a href="/link/admin">Changer d'artiste</a><a href="/link/admin-exit">Revenir à mon compte</a></div>`
     : '';
   return layout({ title: `${title} · My Music Link`, css: APP_CSS + extraCss, body: h`${adminBar}${nav}${body}` });
+}
+
+type AdminArtist = { id: string; pseudo: string; first_name: string; last_name: string; created_at: string; links: number; views: number; clicks: number };
+
+/** Admin : tous les artistes, avec un bouton pour ouvrir leur My Music Link. */
+export function adminPage(user: User | null, artists: AdminArtist[], err?: string) {
+  const rows = artists.map(
+    (a) => h`<li data-q="${`${a.first_name} ${a.last_name} ${a.pseudo}`.toLowerCase()}">
+      <div class="who"><b>${a.first_name} ${a.last_name}</b> <span>@${a.pseudo}</span>
+        <small>${a.links ? `${a.links} smart link(s) · ${a.views} ouverture(s) · ${a.clicks} clic(s)` : 'aucun smart link'} · inscrit le ${new Date(a.created_at).toLocaleDateString('fr-FR')}</small></div>
+      <form method="post" action="/link/admin/open"><input type="hidden" name="userId" value="${a.id}"><button class="btn">Ouvrir</button></form>
+    </li>`,
+  );
+  const body = h`<main class="page">
+    <div class="head"><h1>Admin · artistes (${artists.length})</h1></div>
+    ${err ? h`<p class="flash err">Compte introuvable.</p>` : ''}
+    <input id="q" placeholder="Rechercher un artiste…" autofocus style="margin:8px 0 14px;max-width:420px">
+    <ul class="adm panel" style="padding:0">${rows}</ul>
+  </main>
+  <script>
+    var q=document.getElementById('q');
+    q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();document.querySelectorAll('.adm li').forEach(function(li){li.style.display=li.dataset.q.indexOf(v)<0?'none':''});});
+  </script>`;
+  const css = `.adm{list-style:none;margin:0;padding:0}.adm li{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #f1f5f9}.adm li:last-child{border:0}
+.adm .who{flex:1;min-width:0}.adm .who span{color:var(--muted)}.adm .who small{display:block;color:var(--muted);font-size:12px;margin-top:2px}.adm .btn{height:34px}`;
+  return shell(user, 'Admin', body, '', css);
 }
 
 const flash = (msg?: { err?: string; ok?: string }) =>

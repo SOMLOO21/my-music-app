@@ -6,14 +6,14 @@ import { Hono, type Context } from 'hono';
 import { after } from 'next/server';
 import { cookies } from 'next/headers';
 import { getCookie } from 'hono/cookie';
-import { ADMIN_AS_COOKIE, ADMIN_RETURN_COOKIE, SESSION_COOKIE, currentUser, endSession } from '@/lib/accounts';
+import { ADMIN_AS_COOKIE, ADMIN_RETURN_COOKIE, ADMIN_SESSION_SECONDS, SESSION_COOKIE, currentUser, endSession, listUsers, startAdminSession } from '@/lib/accounts';
 import { sql } from '@/lib/sql';
 import { hasConsent, sendCapi } from './meta';
 import { PLATFORMS, PLATFORM_BY_KEY, parsePlatforms } from './platforms';
 import { resolveRelease } from './resolver';
 import { appUrl } from './spotify';
 import { env, type Link, type User } from './types';
-import { dashboard, editor, emptyForm, landing, linkToForm, settingsPage, type LinkForm, type LinkSummary } from './views/app';
+import { adminPage, dashboard, editor, emptyForm, landing, linkToForm, settingsPage, type LinkForm, type LinkSummary } from './views/app';
 import { globalStatsPage, type GlobalStats, type LinkRow } from './views/stats';
 import { detectSource, sourceGroup } from './sources';
 import { publicPage } from './views/public';
@@ -64,7 +64,45 @@ app.get('/link/admin-exit', async (c) => {
   }
   c.header('Set-Cookie', `${ADMIN_RETURN_COOKIE}=; ${clear}`, { append: true });
   c.header('Set-Cookie', `${ADMIN_AS_COOKIE}=; ${clear}`, { append: true });
-  return c.redirect('/admin');
+  return c.redirect('/link/admin');
+});
+
+// Admin My Music Link (protégé par le mot de passe du site, cf. proxy.ts) : liste des artistes
+// et ouverture de leur compte en un clic, sans passer par /admin.
+app.get('/link/admin', async (c) => {
+  const [users, stats, me] = await Promise.all([
+    listUsers(),
+    db.prepare(
+      `SELECT l.user_id, COUNT(DISTINCT l.id) AS links,
+         COALESCE(SUM(e.type = 'view'), 0) AS views, COALESCE(SUM(e.type = 'click'), 0) AS clicks
+       FROM ml_links l LEFT JOIN ml_events e ON e.link_id = l.id GROUP BY l.user_id`,
+    ).all<{ user_id: string; links: number; views: number; clicks: number }>(),
+    loadUser(),
+  ]);
+  const by = new Map(stats.results.map((r) => [r.user_id, r]));
+  const artists = users.map((u) => {
+    const s = by.get(u.id);
+    return { ...u, links: Number(s?.links ?? 0), views: Number(s?.views ?? 0), clicks: Number(s?.clicks ?? 0) };
+  });
+  return html(c, adminPage(me, artists, c.req.query('err')));
+});
+
+app.post('/link/admin/open', async (c) => {
+  const origin = c.req.header('origin');
+  if (origin && new URL(origin).host !== new URL(c.req.url).host) return c.text('Origine refusée.', 403);
+  const userId = String((await c.req.parseBody()).userId ?? '');
+  const user = userId ? await db.prepare('SELECT id, pseudo FROM users WHERE id = ?').bind(userId).first<{ id: string; pseudo: string }>() : null;
+  if (!user) return c.redirect('/link/admin?err=1');
+  // On garde la session d'origine de l'équipe (sauf si on passe déjà d'un artiste à un autre)
+  const asOther = getCookie(c, ADMIN_AS_COOKIE);
+  const previous = asOther ? getCookie(c, ADMIN_RETURN_COOKIE) : getCookie(c, SESSION_COOKIE);
+  if (asOther) await endSession(getCookie(c, SESSION_COOKIE)); // ferme la session de l'artiste précédent
+  const opts = `Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${ADMIN_SESSION_SECONDS}`;
+  c.header('Set-Cookie', await startAdminSession(user.id), { append: true });
+  c.header('Set-Cookie', `${ADMIN_RETURN_COOKIE}=${previous || '-'}; ${opts}`, { append: true });
+  c.header('Set-Cookie', `${ADMIN_AS_COOKIE}=${encodeURIComponent(user.pseudo)}; ${opts}`, { append: true });
+  console.log(`[admin] ouverture du compte @${user.pseudo} depuis My Music Link`);
+  return c.redirect('/link');
 });
 
 // Sans compte : page de présentation, qui renvoie vers la connexion My Music App
