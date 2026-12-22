@@ -8,11 +8,12 @@ import { cookies } from 'next/headers';
 import { getCookie } from 'hono/cookie';
 import { ADMIN_AS_COOKIE, ADMIN_RETURN_COOKIE, ADMIN_SESSION_SECONDS, SESSION_COOKIE, currentUser, endSession, listUsers, startAdminSession } from '@/lib/accounts';
 import { sql } from '@/lib/sql';
-import { hasConsent, sendCapi } from './meta';
+import { hasConsent, sendCapi, type CapiEvent } from './meta';
+import { recordCapi } from './capi-status';
 import { PLATFORMS, PLATFORM_BY_KEY, parsePlatforms } from './platforms';
 import { resolveRelease } from './resolver';
 import { appUrl } from './spotify';
-import { env, type Link, type User } from './types';
+import { env, type CapiStatus, type Link, type User } from './types';
 import { adminPage, dashboard, editor, emptyForm, landing, linkToForm, settingsPage, type LinkForm, type LinkSummary } from './views/app';
 import { globalStatsPage, type GlobalStats, type LinkRow } from './views/stats';
 import { detectSource, sourceGroup } from './sources';
@@ -42,15 +43,16 @@ async function loadUser(): Promise<User | null> {
   const u = await currentUser();
   if (!u) return null;
   const s = await db
-    .prepare('SELECT pixel_id, capi_token, test_event_code FROM ml_settings WHERE user_id = ?')
+    .prepare('SELECT pixel_id, capi_token, test_event_code, capi_ok_at, capi_error, capi_error_at FROM ml_settings WHERE user_id = ?')
     .bind(u.id)
-    .first<Owner>();
+    .first<Owner & CapiStatus>();
   const adminAs = (await cookies()).get(ADMIN_AS_COOKIE)?.value;
   const domain = await db.prepare('SELECT host FROM ml_domains WHERE user_id = ? LIMIT 1').bind(u.id).first<{ host: string }>();
   return {
     domain: domain?.host ?? null,
     id: u.id, name: u.firstName, pseudo: u.pseudo,
     pixel_id: s?.pixel_id ?? null, capi_token: s?.capi_token ?? null, test_event_code: s?.test_event_code ?? null,
+    capi_ok_at: s?.capi_ok_at ?? null, capi_error: s?.capi_error ?? null, capi_error_at: s?.capi_error_at ?? null,
     admin: Boolean(adminAs && decodeURIComponent(adminAs) === u.pseudo),
   };
 }
@@ -214,17 +216,23 @@ app.post('/link/settings', async (c) => {
   const b = await c.req.parseBody();
   const pixel = String(b.pixel_id || '').trim();
   if (pixel && !/^\d{8,20}$/.test(pixel)) return html(c, settingsPage(user, { err: "L'ID du pixel ne contient que des chiffres." }), 400);
-  const token = String(b.capi_token || '').trim() || null;
+  const token = String(b.capi_token || '').trim() || user.capi_token; // champ vide = on garde le token enregistré
   const testCode = String(b.test_event_code || '').trim() || null;
+  const changed = (pixel || null) !== user.pixel_id || token !== user.capi_token; // l'ancien état ne vaut plus
   await db
     .prepare(
       `INSERT INTO ml_settings (user_id, pixel_id, capi_token, test_event_code) VALUES (?, ?, ?, ?)
-       ON CONFLICT (user_id) DO UPDATE SET pixel_id = excluded.pixel_id, capi_token = excluded.capi_token, test_event_code = excluded.test_event_code`,
+       ON CONFLICT (user_id) DO UPDATE SET pixel_id = excluded.pixel_id, capi_token = excluded.capi_token, test_event_code = excluded.test_event_code${changed ? ', capi_ok_at = NULL, capi_error = NULL, capi_error_at = NULL' : ''}`,
     )
     .bind(user.id, pixel || null, token, testCode)
     .run();
-  const fresh = { ...user, pixel_id: pixel || null, capi_token: token, test_event_code: testCode };
+  const fresh = { ...user, pixel_id: pixel || null, capi_token: token, test_event_code: testCode, ...(changed ? { capi_ok_at: null, capi_error: null, capi_error_at: null } : {}) };
   return html(c, settingsPage(fresh, { ok: 'Pixel enregistré. Ouvre un de tes liens et vérifie les événements dans Meta.' }));
+});
+
+app.post('/link/settings/delete-token', async (c) => {
+  await db.prepare('UPDATE ml_settings SET capi_token = NULL, capi_ok_at = NULL, capi_error = NULL, capi_error_at = NULL WHERE user_id = ?').bind(c.get('user').id).run();
+  return c.redirect('/link/settings');
 });
 
 // ───────────── Images importées (stockées dans la base Turso) ─────────────
@@ -274,6 +282,11 @@ app.get('/l/media/:id', async (c) => {
 });
 
 // ───────────── Tracking ─────────────
+/** Envoie l'événement à Meta et mémorise le résultat (affiché dans Pixel Meta, alerte dans Statistiques). */
+async function trackMeta(row: { link: Link; owner: Owner }, req: Request, ev: CapiEvent) {
+  await recordCapi(row.link.user_id, await sendCapi(env, row.owner, req, ev));
+}
+
 app.post('/l/t', async (c) => {
   if (!hasConsent(c.req.header('cookie'))) return c.body(null, 204);
   const b = await c.req.json<{ slug: string; event: string; eventId: string; url: string; fbp?: string; fbc?: string }>().catch(() => null);
@@ -281,7 +294,7 @@ app.post('/l/t', async (c) => {
   const row = await linkWithOwner(String(b.slug));
   if (row) {
     later(
-      sendCapi(env, row.owner, c.req.raw, { eventName: 'PageView', eventId: b.eventId, sourceUrl: b.url, fbp: b.fbp || undefined, fbc: b.fbc || undefined, customData: { content_name: row.link.title } }),
+      trackMeta(row, c.req.raw, { eventName: 'PageView', eventId: b.eventId, sourceUrl: b.url, fbp: b.fbp || undefined, fbc: b.fbc || undefined, customData: { content_name: row.link.title } }),
     );
   }
   return c.body(null, 204);
@@ -329,7 +342,7 @@ app.get('/l/go/:slug/:platform', async (c) => {
     later(logEvent(c, row.link.id, 'click', t.key, c.req.query('s'), adTagFromFields((k) => c.req.query(k))));
   if (eid && hasConsent(c.req.header('cookie'))) {
     later(
-      sendCapi(env, row.owner, c.req.raw, {
+      trackMeta(row, c.req.raw, {
         eventName: t.event,
         eventId: eid,
         sourceUrl: `${appUrl(c.req.raw)}/l/${row.link.slug}`,

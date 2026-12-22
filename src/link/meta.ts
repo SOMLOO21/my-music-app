@@ -32,11 +32,13 @@ export type CapiEvent = {
   fbc?: string;
 };
 
+export type CapiResult = { skipped: true } | { ok: true } | { ok: false; error: string };
+
 /**
  * Envoie un événement serveur à Meta (Conversions API).
  * Le même event_id est envoyé par le pixel navigateur → Meta dédoublonne.
  */
-export async function sendCapi(env: Env, user: Pick<User, 'pixel_id' | 'capi_token' | 'test_event_code'>, req: Request, ev: CapiEvent) {
+export async function sendCapi(env: Env, user: Pick<User, 'pixel_id' | 'capi_token' | 'test_event_code'>, req: Request, ev: CapiEvent): Promise<CapiResult> {
   if (!user.pixel_id || !user.capi_token) return { skipped: true };
   const cookies = req.headers.get('cookie');
   const country = req.headers.get('x-vercel-ip-country') || undefined;
@@ -64,7 +66,16 @@ export async function sendCapi(env: Env, user: Pick<User, 'pixel_id' | 'capi_tok
   if (user.test_event_code) body.test_event_code = user.test_event_code;
 
   const url = `https://graph.facebook.com/${env.META_API_VERSION}/${encodeURIComponent(user.pixel_id)}/events?access_token=${encodeURIComponent(user.capi_token)}`;
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) console.error('CAPI error', res.status, await res.text());
-  return { ok: res.ok };
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    return { ok: false, error: 'Meta injoignable' };
+  }
+  if (res.ok) return { ok: true };
+  const data = (await res.json().catch(() => null)) as { error?: { message?: unknown } } | null;
+  const message = typeof data?.error?.message === 'string' && data.error.message ? data.error.message : `HTTP ${res.status}`;
+  const error = message.replaceAll(user.capi_token, '…').slice(0, 300);
+  console.error('CAPI error', res.status, error);
+  return { ok: false, error };
 }

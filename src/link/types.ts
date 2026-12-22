@@ -19,8 +19,11 @@ export const env: Env = {
   },
 };
 
+/** État des envois Conversions API (dates en ms). */
+export type CapiStatus = { capi_ok_at: number | null; capi_error: string | null; capi_error_at: number | null };
+
 /** Artiste connecté (compte My Music App) + ses réglages Meta. */
-export type User = {
+export type User = CapiStatus & {
   id: string;
   name: string;
   pseudo: string;

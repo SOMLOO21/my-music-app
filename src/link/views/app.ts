@@ -1,4 +1,5 @@
 import { ADS_CSS, trackingBox } from './ads';
+import { capiFailing } from '../capi-status';
 import { h, layout, raw, type Safe } from '../html';
 import { PLATFORMS, PLATFORM_BY_KEY, iconTile, parsePlatforms } from '../platforms';
 import { parseCustomLinks, MAX_CUSTOM_LINKS, type CustomLink } from '../custom-links';
@@ -596,16 +597,30 @@ const EDITOR_JS = `
 `;
 
 // ───────────── Réglages pixel ─────────────
+/** État des envois Conversions API ; vide tant que le pixel et le token ne sont pas renseignés. */
+function capiState(user: User) {
+  if (!user.pixel_id || !user.capi_token) return '';
+  if (capiFailing(user)) return h`<div class="flash err">Meta refuse les événements : ${user.capi_error}</div>`;
+  if (!user.capi_ok_at) return h`<div class="flash" style="background:var(--soft);border:1px solid var(--line)">Aucun envoi pour l'instant. Ouvre un de tes liens et accepte les cookies pour tester.</div>`;
+  const date = new Date(user.capi_ok_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
+  return h`<div class="flash ok">Dernier envoi réussi : ${date}</div>`;
+}
+
+/** « Token enregistré ••••WXYZ » : le token lui-même n'est jamais renvoyé dans la page. */
+const tokenHint = (t: string) => `Token enregistré ••••${t.length >= 12 ? t.slice(-4) : ''}`;
+
 export function settingsPage(user: User, msg?: { err?: string; ok?: string }) {
   const body = h`<main class="page" style="max-width:760px">
     <div class="head"><div><h1>Pixel Meta</h1><p class="muted" style="margin:6px 0 0">Appliqué à tous tes smart links.</p></div></div>
     ${flash(msg)}
+    ${capiState(user)}
     <form method="post" class="card panel">
       <div class="field"><label>ID du pixel (jeu de données)</label><input name="pixel_id" value="${user.pixel_id ?? ''}" placeholder="123456789012345" pattern="[0-9]{8,20}"><div class="hint">Gestionnaire d'événements Meta → Sources de données → ton pixel → Paramètres.</div></div>
-      <div class="field"><label>Token d'accès Conversions API</label><input name="capi_token" type="password" value="${user.capi_token ?? ''}" placeholder="EAAB…" autocomplete="off"><div class="hint">Même page → « Conversions API » → « Générer un token d'accès ».</div></div>
+      <div class="field"><label>Token d'accès Conversions API</label><input name="capi_token" type="password" placeholder="${user.capi_token ? tokenHint(user.capi_token) : 'EAAB…'}" autocomplete="new-password"><div class="hint">Même page → « Conversions API » → « Générer un token d'accès ».${user.capi_token ? ' Laisse vide pour garder le token enregistré.' : ''}</div></div>
       <div class="field"><label>Code d'événement test (facultatif)</label><input name="test_event_code" value="${user.test_event_code ?? ''}" placeholder="TEST12345"><div class="hint">Pour vérifier la réception dans l'onglet « Tester les événements ». Vide-le une fois les tests terminés.</div></div>
       <button class="btn lg">Enregistrer</button>
     </form>
+    ${user.capi_token ? h`<form method="post" action="/link/settings/delete-token" style="margin-top:10px;text-align:right" onsubmit="return confirm('Supprimer le token ? Les événements ne seront plus envoyés depuis le serveur.')"><button class="btn danger">Supprimer le token</button></form>` : ''}
     <div class="card panel" style="margin-top:18px"><h2>Suivre tes pubs</h2>${trackingBox()}</div>
     <div class="card panel" style="margin-top:18px">
       <h2>Événements envoyés</h2>
