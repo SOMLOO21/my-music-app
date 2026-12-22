@@ -2,6 +2,7 @@ import { h, json, layout, raw } from '../html';
 import { PLATFORM_BY_KEY, hostOf, iconTile, parsePlatforms } from '../platforms';
 import { fontHref, parseTheme, themeVars } from '../theme';
 import { parseCustomLinks } from '../custom-links';
+import { adTagFields, type AdTag } from '../ads';
 import type { Link } from '../types';
 
 // Toute l'apparence passe par des variables CSS posées par le thème (src/theme.ts)
@@ -90,6 +91,8 @@ body.consent-open{overflow:hidden}
 `;
 
 export type PublicOpts = {
+  /** Pub Meta à l'origine de la visite, transmise jusqu'au clic. */
+  ad?: AdTag | null;
   pixelId: string | null;
   source: string;
   appName: string;
@@ -101,7 +104,8 @@ export function publicPage(link: Link, opts: PublicOpts) {
   const theme = parseTheme(link.theme);
   const vars = themeVars(theme, link.accent, link.artwork_url);
   const platforms = parsePlatforms(link.platforms);
-  const q = `?s=${encodeURIComponent(opts.source)}`;
+  const ad = adTagFields(opts.ad ?? null);
+  const q = `?${new URLSearchParams({ s: opts.source, ...ad })}`;
   const bento = theme.layout === 'bento';
 
   const cells = platforms.map((lp, i) => {
@@ -148,7 +152,7 @@ export function publicPage(link: Link, opts: PublicOpts) {
       <p class="small">Ton choix est gardé 6 mois. Cookies Meta (Facebook / Instagram).</p>
     </div>
   </div>` : ''}
-  <script>window.MML=${json({ slug: link.slug, pixel: opts.preview ? null : opts.pixelId, preview: Boolean(opts.preview), source: opts.source })};</script>
+  <script>window.MML=${json({ slug: link.slug, pixel: opts.preview ? null : opts.pixelId, preview: Boolean(opts.preview), source: opts.source, ad })};</script>
   <script>${raw(CLIENT_JS)}</script>`;
 
   return layout({
@@ -199,7 +203,7 @@ const CLIENT_JS = `
   // Statistiques internes (anonymes) : envoyées seulement quand la page est vraiment affichée
   function beacon(path, data){
     if(M.preview) return;
-    var body=JSON.stringify(Object.assign({slug:M.slug,s:M.source},data||{}));
+    var body=JSON.stringify(Object.assign({},M.ad,{slug:M.slug,s:M.source},data||{}));
     try{ if(navigator.sendBeacon && navigator.sendBeacon(path,new Blob([body],{type:'application/json'}))) return; }catch(e){}
     fetch(path,{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:body}).catch(function(){});
   }
@@ -209,11 +213,14 @@ const CLIENT_JS = `
     document.addEventListener('visibilitychange',function v(){ if(document.visibilityState==='visible'){ document.removeEventListener('visibilitychange',v); fn(); } });
   }
   // Une fois par visiteur et par lien toutes les 30 min (retour depuis Spotify, rechargement… non recomptés)
-  function once(k, fn){
+  function first(k){
     var now=Date.now(), last=0;
     try{ last=+localStorage.getItem(k)||0; }catch(e){}
-    if(now-last>30*60000){ try{ localStorage.setItem(k,String(now)); }catch(e){} fn(); }
+    if(now-last<=30*60000) return false;
+    try{ localStorage.setItem(k,String(now)); }catch(e){}
+    return true;
   }
+  function once(k, fn){ if(first(k)) fn(); }
   whenShown(function(){ once('mml_v_'+M.slug, function(){ beacon('/l/v'); }); });
 
   var banner = document.getElementById('consent');
@@ -237,7 +244,8 @@ const CLIENT_JS = `
       if(M.preview){ e.preventDefault(); return; }
       if(e.metaKey||e.ctrlKey) return;
       e.preventDefault();
-      var eid = uid(), href = a.getAttribute('href')+'&eid='+eid+(getC('_fbp')?'&fbp='+encodeURIComponent(getC('_fbp')):'');
+      var eid = uid(), href = a.getAttribute('href')+'&eid='+eid+(getC('_fbp')?'&fbp='+encodeURIComponent(getC('_fbp')):'')
+        +(first('mml_k_'+M.slug+'_'+a.dataset.platform)?'':'&r=1'); // clic répété : redirigé mais pas recompté
       if(granted() && window.fbq) fbq('trackCustom', a.dataset.event, {platform:a.dataset.platform, link_title:a.dataset.label||undefined, content_name: document.title}, {eventID:eid});
       setTimeout(function(){ location.href = href; }, 180);
     });

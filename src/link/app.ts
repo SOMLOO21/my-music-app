@@ -16,6 +16,7 @@ import { env, type Link, type User } from './types';
 import { adminPage, dashboard, editor, emptyForm, landing, linkToForm, settingsPage, type LinkForm, type LinkSummary } from './views/app';
 import { globalStatsPage, type GlobalStats, type LinkRow } from './views/stats';
 import { detectSource, sourceGroup } from './sources';
+import { adTagFromFields, adTagFromUrl, type AdTag } from './ads';
 import { publicPage } from './views/public';
 import { sanitizeTheme } from './theme';
 import { customKey, parseCustomLinks, sanitizeCustomLinks } from './custom-links';
@@ -287,10 +288,10 @@ app.post('/l/t', async (c) => {
 // Ouverture réellement affichée (envoyée par la page, une fois par visiteur et par lien toutes les 30 min)
 const SOURCE_RE = /^[a-z0-9_.-]{1,40}$/;
 app.post('/l/v', async (c) => {
-  const b = await c.req.json<{ slug?: string; s?: string }>().catch(() => null);
+  const b = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!b?.slug || BOT_UA.test(c.req.header('user-agent') || '')) return c.body(null, 204);
   const row = await linkWithOwner(String(b.slug));
-  if (row) later(logEvent(c, row.link.id, 'view', null, SOURCE_RE.test(String(b.s)) ? String(b.s) : 'direct'));
+  if (row) later(logEvent(c, row.link.id, 'view', null, SOURCE_RE.test(String(b.s)) ? String(b.s) : 'direct', adTagFromFields((k) => b[k])));
   return c.body(null, 204);
 });
 
@@ -321,7 +322,9 @@ app.get('/l/go/:slug/:platform', async (c) => {
   const t = target;
 
   const eid = c.req.query('eid');
-  if (!BOT_UA.test(c.req.header('user-agent') || '')) later(logEvent(c, row.link.id, 'click', t.key, c.req.query('s')));
+  // r=1 : même visiteur, même plateforme, moins de 30 min après le premier clic
+  if (c.req.query('r') !== '1' && !BOT_UA.test(c.req.header('user-agent') || ''))
+    later(logEvent(c, row.link.id, 'click', t.key, c.req.query('s'), adTagFromFields((k) => c.req.query(k))));
   if (eid && hasConsent(c.req.header('cookie'))) {
     later(
       sendCapi(env, row.owner, c.req.raw, {
@@ -346,16 +349,17 @@ app.get('/l/:slug', async (c) => {
   if (owner === null) return c.notFound();
   if (owner && slug === HOME_SLUG) {
     const last = await db.prepare('SELECT slug FROM ml_links WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').bind(owner).first<{ slug: string }>();
-    return last ? c.redirect(`/${last.slug}`) : c.notFound();
+    return last ? c.redirect(`/${last.slug}${new URL(c.req.url).search}`) : c.notFound(); // garde le suivi des pubs
   }
   const row = await linkWithOwner(slug);
   if (!row || (owner && row.link.user_id !== owner)) return c.notFound();
 
   // L'ouverture n'est plus comptée ici mais par la page elle-même (POST /l/v) une fois réellement affichée :
   // les préchargements (pubs Meta, navigateurs), robots sans JavaScript et rechargements ne gonflent plus les stats.
-  const source = detectSource(new URL(c.req.url), c.req.header('referer'), c.req.header('user-agent') || '');
+  const url = new URL(c.req.url);
+  const source = detectSource(url, c.req.header('referer'), c.req.header('user-agent') || '');
   c.header('cache-control', 'no-store');
-  return html(c, publicPage(row.link, { pixelId: row.owner.pixel_id, source, appName: env.APP_NAME, origin: appUrl(c.req.raw) }));
+  return html(c, publicPage(row.link, { pixelId: row.owner.pixel_id, source, ad: adTagFromUrl(url), appName: env.APP_NAME, origin: appUrl(c.req.raw) }));
 });
 
 app.notFound((c) =>
@@ -448,13 +452,13 @@ async function saveLink(c: Context<AppEnv>, existing: Link | null) {
   return c.redirect('/link');
 }
 
-async function logEvent(c: Context<AppEnv>, linkId: string, type: string, platform: string | null, source?: string) {
+async function logEvent(c: Context<AppEnv>, linkId: string, type: string, platform: string | null, source?: string, ad?: AdTag | null) {
   const ua = c.req.header('user-agent') || '';
   const device = /iphone|ipad|ipod/i.test(ua) ? 'ios' : /android/i.test(ua) ? 'android' : 'desktop';
   const country = c.req.header('x-vercel-ip-country') || null;
   await db
-    .prepare('INSERT INTO ml_events (link_id, type, platform, country, source, device, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(linkId, type, platform, country, (source || 'direct').slice(0, 40), device, Date.now())
+    .prepare('INSERT INTO ml_events (link_id, type, platform, country, source, device, created_at, campaign, adset, ad, ad_id, placement) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(linkId, type, platform, country, (source || 'direct').slice(0, 40), device, Date.now(), ad?.campaign ?? null, ad?.adset ?? null, ad?.ad ?? null, ad?.adId ?? null, ad?.placement ?? null)
     .run();
 }
 
