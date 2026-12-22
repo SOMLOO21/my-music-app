@@ -53,4 +53,4 @@ local.db*
 test.db*
 test-drop.db*
 drop-dev.db*
-test-link.db*
+test-link*.db*
