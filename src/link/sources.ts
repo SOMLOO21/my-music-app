@@ -1,12 +1,12 @@
 // Détection et regroupement des sources d'ouverture d'un smart link.
+import { isPaidMedium } from './ads';
 
 const SEARCH = /(^|\.)(google|bing|duckduckgo|qwant|ecosia|yahoo|search\.brave|startpage|yandex)\./;
 
 /** Valeur brute stockée en base (une par vue / clic). */
 export function detectSource(url: URL, referer: string | undefined, ua: string) {
   const utm = url.searchParams.get('utm_source');
-  if (utm) return normalizeUtm(utm);
-  if (url.searchParams.get('fbclid')) return 'meta_ads';
+  if (utm) return isPaidMedium(url.searchParams.get('utm_medium')) ? paidSource(utm) : normalizeUtm(utm);
   if (url.searchParams.get('gclid')) return 'google_ads';
   if (url.searchParams.get('ttclid')) return 'tiktok_ads';
 
@@ -34,7 +34,16 @@ export function detectSource(url: URL, referer: string | undefined, ua: string) 
   if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) return 'facebook';
   if (/musical_ly|BytedanceWebview|TikTok/i.test(ua)) return 'tiktok';
   if (/Snapchat/i.test(ua)) return 'snapchat';
+  // Meta ajoute fbclid à tous ses liens sortants, pubs ou non : il ne prouve pas que c'est une pub
+  if (url.searchParams.get('fbclid')) return 'meta_other';
   return 'direct';
+}
+
+/** Trafic marqué payant (utm_medium=paid). Meta envoie fb, ig, msg (Messenger), an (Audience Network) ou th (Threads). */
+function paidSource(utm: string) {
+  const s = normalizeUtm(utm);
+  if (/^(instagram|facebook|meta_ads|an|msg|messenger|th|threads)$/.test(s)) return 'meta_ads';
+  return s === 'tiktok' ? 'tiktok_ads' : s;
 }
 
 function normalizeUtm(v: string) {
@@ -52,6 +61,7 @@ export const SOURCE_GROUPS = [
   { key: 'meta_ads', label: 'Pub Meta', color: '#2a78d6' },
   { key: 'instagram', label: 'Instagram', color: '#eb6834' },
   { key: 'facebook', label: 'Facebook', color: '#1baf7a' },
+  { key: 'meta_other', label: 'Meta (non précisé)', color: '#8a6d3b' },
   { key: 'tiktok', label: 'TikTok', color: '#eda100' },
   { key: 'search', label: 'Recherche Google…', color: '#e87ba4' },
   { key: 'youtube', label: 'YouTube', color: '#008300' },
@@ -63,6 +73,7 @@ export const SOURCE_GROUPS = [
 export function sourceGroup(raw: string | null): (typeof SOURCE_GROUPS)[number]['key'] {
   const s = (raw || 'direct').toLowerCase();
   if (s === 'meta_ads' || s === 'meta (pub)') return 'meta_ads';
+  if (s === 'meta_other') return 'meta_other';
   if (s === 'instagram') return 'instagram';
   if (s === 'facebook') return 'facebook';
   if (s === 'tiktok' || s === 'tiktok_ads') return 'tiktok';
