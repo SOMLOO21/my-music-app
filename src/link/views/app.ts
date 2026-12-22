@@ -1,5 +1,5 @@
 import { ADS_CSS, trackingBox } from './ads';
-import { capiFailing } from '../capi-status';
+import { capiDate, capiErrorText, capiFailing } from '../capi-status';
 import { h, layout, raw, type Safe } from '../html';
 import { PLATFORMS, PLATFORM_BY_KEY, iconTile, parsePlatforms } from '../platforms';
 import { parseCustomLinks, MAX_CUSTOM_LINKS, type CustomLink } from '../custom-links';
@@ -600,10 +600,9 @@ const EDITOR_JS = `
 /** État des envois Conversions API ; vide tant que le pixel et le token ne sont pas renseignés. */
 function capiState(user: User) {
   if (!user.pixel_id || !user.capi_token) return '';
-  if (capiFailing(user)) return h`<div class="flash err">Meta refuse les événements : ${user.capi_error}</div>`;
+  if (capiFailing(user)) return h`<div class="flash err">${capiErrorText(user)}</div>`;
   if (!user.capi_ok_at) return h`<div class="flash" style="background:var(--soft);border:1px solid var(--line)">Aucun envoi pour l'instant. Ouvre un de tes liens et accepte les cookies pour tester.</div>`;
-  const date = new Date(user.capi_ok_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
-  return h`<div class="flash ok">Dernier envoi réussi : ${date}</div>`;
+  return h`<div class="flash ok">Dernier envoi réussi : ${capiDate(user.capi_ok_at)}</div>`;
 }
 
 /** « Token enregistré ••••WXYZ » : le token lui-même n'est jamais renvoyé dans la page. */

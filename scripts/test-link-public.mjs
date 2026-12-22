@@ -55,6 +55,12 @@ test("un second clic sur la même plateforme est marqué répété, pas le premi
   assert.equal(b.click(1).get("r"), null);
 });
 
+test("revenir par une autre pub compte une nouvelle ouverture, la même pub non", () => {
+  const storage = memory();
+  const views = (o) => browser(render(o), storage).beacons.length;
+  assert.deepEqual([views(), views({ ad }), views({ ad }), views({ ad: { ...ad, adId: "456" } }), views()], [1, 1, 0, 1, 0]);
+});
+
 test("sans stockage local, chaque clic redirige et compte", () => {
   const b = browser(render(), null);
   assert.ok(b.click(0).get("eid"));

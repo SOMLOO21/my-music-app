@@ -2,7 +2,7 @@ import { h, raw, type Safe } from '../html';
 import { PLATFORM_BY_KEY, iconTile } from '../platforms';
 import { SOURCE_GROUPS } from '../sources';
 import type { User } from '../types';
-import { capiFailing } from '../capi-status';
+import { capiErrorText, capiFailing } from '../capi-status';
 import type { AdReport } from '../ad-report';
 import { ADS_CSS, adPerformance, audience } from './ads';
 import { shell } from './app';
@@ -159,7 +159,7 @@ export function globalStatsPage(user: User, s: GlobalStats, report: AdReport, op
       ? h`<form method="post" action="/link/links/${opts.linkId}/reset-stats" class="reset" onsubmit="return confirm('Remettre à zéro toutes les statistiques de ce smart link ? Les ouvertures et clics enregistrés seront effacés définitivement (tes données côté Meta ne changent pas).')"><button type="submit" class="btn ghost">Remettre les stats à zéro</button></form>`
       : ''}
 
-    ${user.capi_token && capiFailing(user) ? h`<div class="flash err">Meta refuse les événements de ton pixel : ${user.capi_error}. <a href="/link/settings" style="text-decoration:underline;font-weight:600">Vérifier le pixel</a></div>` : ''}
+    ${user.capi_token && capiFailing(user) ? h`<div class="flash err">${capiErrorText(user)} <a href="/link/settings" style="text-decoration:underline;font-weight:600">Vérifier le pixel</a></div>` : ''}
     <div class="stats">
       <div class="card stat"><b>${fmt(s.views)}</b><span>Ouvertures du smart link</span></div>
       <div class="card stat"><b>${fmt(s.clicks)}</b><span>Clics vers les plateformes</span></div>

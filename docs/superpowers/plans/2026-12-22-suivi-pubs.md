@@ -17,7 +17,7 @@
 - Paramètres d'URL : 120 caractères maximum, échappés à l'affichage (`h`, jamais `raw`).
 - Écritures statistiques et Meta après la réponse (`later`) : la redirection au clic reste instantanée.
 - Textes en français, tutoiement, style visuel actuel.
-- Texte de suivi, exactement : `utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}`
+- Texte de suivi, exactement : `utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}&mml_campaign={{campaign.id}}&mml_adset={{adset.id}}`
 - Ne pas pousser sur main ni déployer sans l'accord de l'utilisateur.
 
 ## Review Focus
@@ -62,7 +62,7 @@ const tag = adTagFromUrl(u(full));
 assert.deepEqual(tag, { campaign: "STREAM", adset: "AF", ad: "L'été & <b>", adId: "123", placement: "Instagram_Reels" });
 assert.deepEqual(adTagFromFields((k) => adTagFields(tag)[k]), tag);
 assert.equal(adTagFromUrl(u("utm_source=ig&utm_campaign=STREAM")), null);
-assert.equal(adTagFromUrl(u("utm_medium=paid&utm_content={{ad.name}}&mml_ad={{ad.id}}")), null);
+assert.equal(adTagFromUrl(u("utm_medium=paid&utm_content={{ad.name}}&mml_ad={{ad.id}}&mml_campaign={{campaign.id}}&mml_adset={{adset.id}}")), null);
 assert.equal(adTagFromUrl(u("utm_medium=paid&utm_content=" + "a".repeat(300))).ad.length, 120);
 assert.equal(adTagFromFields(() => ({})), null); // valeurs non textuelles ignorées
 for (const s of ["ig", "fb", "an", "msg", "th"]) assert.equal(src(`utm_source=${s}&utm_medium=paid`), "meta_ads");

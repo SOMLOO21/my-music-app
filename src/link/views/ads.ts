@@ -30,16 +30,17 @@ function cells(p: Perf): Safe {
 
 const heads = (first: string) => h`<tr><th>${first}</th><th>Ouvertures</th><th>Clics Spotify</th><th>Tous les clics</th><th>Taux Spotify</th></tr>`;
 
-/** Regroupe par nom, avec le total, trié par clics Spotify puis ouvertures. */
+/** Regroupe par campagne ou ensemble, avec le total, trié par clics Spotify puis ouvertures. */
 function group(rows: AdRow[], key: 'campaign' | 'adset') {
   const groups = new Map<string, Perf & { name: string; rows: AdRow[] }>();
   for (const r of rows) {
-    const g = groups.get(r[key]) ?? { name: r[key], rows: [], views: 0, clicks: 0, spotify: 0 };
+    const id = r[`${key}Key`];
+    const g = groups.get(id) ?? { name: r[key], rows: [], views: 0, clicks: 0, spotify: 0 };
     g.rows.push(r);
     g.views += r.views;
     g.clicks += r.clicks;
     g.spotify += r.spotify;
-    groups.set(r[key], g);
+    groups.set(id, g);
   }
   return [...groups.values()].sort((a, b) => b.spotify - a.spotify || b.views - a.views);
 }

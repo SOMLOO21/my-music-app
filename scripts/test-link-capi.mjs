@@ -67,6 +67,6 @@ test("la page ne contient jamais le token, seulement ses 4 derniers caractères"
 
 test("la page affiche l'état des envois", () => {
   assert.ok(String(settingsPage(user)).includes("Aucun envoi pour l'instant"));
-  assert.ok(String(settingsPage({ ...user, capi_error: "Token <expiré>", capi_error_at: 2 })).includes("Meta refuse les événements : Token &lt;expiré&gt;"));
+  assert.ok(String(settingsPage({ ...user, capi_error: "Token <expiré>", capi_error_at: Date.UTC(2026, 11, 22, 9, 5) })).includes("Dernier envoi à Meta échoué le 22/12/2026 10:05 : Token &lt;expiré&gt;"));
   assert.ok(String(settingsPage({ ...user, capi_ok_at: Date.UTC(2026, 11, 22, 9, 5) })).includes("Dernier envoi réussi : 22/12/2026"));
 });

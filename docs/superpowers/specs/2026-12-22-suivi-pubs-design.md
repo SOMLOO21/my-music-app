@@ -13,9 +13,9 @@ My Music Link sert d'outil de pilotage à Mymusicads. En ouvrant les stats, on d
 ### 1. Texte de suivi
 Affiché avec un bouton « Copier » dans Statistiques et dans Pixel Meta. À coller dans le champ « Paramètres d'URL » de chaque pub :
 
-    utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}
+    utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}&mml_campaign={{campaign.id}}&mml_adset={{adset.id}}
 
-L'identifiant de pub regroupe une pub même si son nom change, et servira à B.
+Les identifiants regroupent pub, ensemble et campagne même si leur nom change, et servira à B.
 Les paramètres sont conservés de l'ouverture jusqu'au clic, y compris lors de la redirection de la racine d'un domaine perso (haikogio.fr) vers le dernier lien, qui les perd aujourd'hui.
 
 ### 2. Bloc « Performance des pubs » dans Statistiques

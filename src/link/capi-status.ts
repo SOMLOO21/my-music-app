@@ -6,6 +6,9 @@ import type { CapiStatus } from './types';
 /** Vrai si le dernier envoi connu a échoué. */
 export const capiFailing = (s: CapiStatus) => Boolean(s.capi_error_at && s.capi_error_at > (s.capi_ok_at ?? 0));
 
+export const capiDate = (ms: number) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
+export const capiErrorText = (s: CapiStatus) => `Dernier envoi à Meta échoué le ${capiDate(s.capi_error_at!)} : ${s.capi_error}`;
+
 /** Un succès n'est réécrit que toutes les 10 min, sauf s'il met fin à une erreur : pas d'écriture à chaque clic. */
 export async function recordCapi(userId: string, result: CapiResult) {
   if ('skipped' in result) return;

@@ -221,7 +221,9 @@ const CLIENT_JS = `
     return true;
   }
   function once(k, fn){ if(first(k)) fn(); }
-  whenShown(function(){ once('mml_v_'+M.slug, function(){ beacon('/l/v'); }); });
+  // Revenir par une autre pub = nouvelle ouverture : chaque clic attribué à une pub a son ouverture
+  var adKey = M.ad && (M.ad.ai || [M.ad.ac,M.ad.as,M.ad.an].join('|'));
+  whenShown(function(){ once('mml_v_'+M.slug+(adKey&&adKey!=='||'?'_'+adKey:''), function(){ beacon('/l/v'); }); });
 
   var banner = document.getElementById('consent');
   if(M.pixel){

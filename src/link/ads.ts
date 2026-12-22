@@ -2,9 +2,9 @@
 
 /** À coller dans « Paramètres d'URL » de chaque pub : Meta remplace les {{…}} tout seul. */
 export const TRACKING_TEXT =
-  'utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}';
+  'utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}&mml_campaign={{campaign.id}}&mml_adset={{adset.id}}';
 
-export type AdTag = { campaign: string | null; adset: string | null; ad: string | null; adId: string | null; placement: string | null };
+export type AdTag = { campaign: string | null; adset: string | null; ad: string | null; adId: string | null; placement: string | null; campaignId: string | null; adsetId: string | null };
 
 // Champ → [paramètre de l'URL de la pub, clé courte utilisée entre la page et le serveur]
 const FIELDS: Record<keyof AdTag, [string, string]> = {
@@ -13,6 +13,8 @@ const FIELDS: Record<keyof AdTag, [string, string]> = {
   ad: ['utm_content', 'an'],
   adId: ['mml_ad', 'ai'],
   placement: ['mml_placement', 'ap'],
+  campaignId: ['mml_campaign', 'aci'],
+  adsetId: ['mml_adset', 'asi'],
 };
 const KEYS = Object.keys(FIELDS) as (keyof AdTag)[];
 

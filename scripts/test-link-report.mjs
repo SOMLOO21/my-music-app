@@ -21,8 +21,8 @@ async function addUser(id) {
 }
 const addLink = (id, user) => sql.prepare("INSERT INTO ml_links (id, user_id, slug, title, artist, created_at) VALUES (?, ?, ?, 'T', 'A', 0)").bind(id, user, id).run();
 const ev = (link, type, at, o = {}) =>
-  sql.prepare("INSERT INTO ml_events (link_id, type, platform, country, device, created_at, campaign, adset, ad, ad_id, placement) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(link, type, o.platform ?? null, o.country ?? null, o.device ?? "ios", at, o.campaign ?? null, o.adset ?? null, o.ad ?? null, o.adId ?? null, o.placement ?? null).run();
+  sql.prepare("INSERT INTO ml_events (link_id, type, platform, country, device, created_at, campaign, adset, ad, ad_id, placement, campaign_id, adset_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(link, type, o.platform ?? null, o.country ?? null, o.device ?? "ios", at, o.campaign ?? null, o.adset ?? null, o.ad ?? null, o.adId ?? null, o.placement ?? null, o.campaignId ?? null, o.adsetId ?? null).run();
 
 before(async () => {
   await addUser("u1"); await addUser("u2");
@@ -40,24 +40,34 @@ before(async () => {
   await ev("l1", "view", 230, { device: "android" }); // hors pub
   await ev("l1", "consent", 240, { ...reels, ad: "B", platform: "shown" });
   await ev("l1", "view", 50, { ...reels, ad: "vieux" });
+  // Campagne et ensemble renommés : la pub « arrêtée » n'a que l'ancien nom
+  await addLink("l3", "u1");
+  await ev("l3", "view", 10, { campaign: "Avant", adset: "Ens1", ad: "arrêtée", adId: "a1", campaignId: "9", adsetId: "8" });
+  await ev("l3", "view", 20, { campaign: "Après", adset: "Ens2", ad: "active", adId: "a2", campaignId: "9", adsetId: "8" });
   await ev("autre", "view", 250, { ...reels, ad: "pirate" });
 });
 
 test("une pub renommée reste sur une seule ligne, sous son dernier nom", async () => {
   const { ads } = await loadAdReport("u1", "l1", 100);
-  assert.deepEqual(ads[0], { campaign: "C", adset: "E", ad: "B", views: 2, clicks: 1, spotify: 1 });
+  assert.deepEqual(ads[0], { campaign: "C", adset: "E", campaignKey: "C", adsetKey: "E", ad: "B", views: 2, clicks: 1, spotify: 1 });
 });
 
 test("sans identifiant, regroupe par noms ; Deezer compte dans les clics, pas dans Spotify", async () => {
   const { ads } = await loadAdReport("u1", "l1", 100);
   assert.equal(ads.length, 2);
-  assert.deepEqual(ads[1], { campaign: "C", adset: "E", ad: "Z", views: 3, clicks: 1, spotify: 0 });
+  assert.deepEqual(ads[1], { campaign: "C", adset: "E", campaignKey: "C", adsetKey: "E", ad: "Z", views: 3, clicks: 1, spotify: 0 });
 });
 
 test("tous les liens de l'artiste, triés par clics Spotify puis ouvertures, nom absent = Sans nom", async () => {
   const { ads } = await loadAdReport("u1", "all", 100);
   assert.deepEqual(ads.map((a) => a.ad), ["B", "Z", "Sans nom"]);
   assert.deepEqual([ads[2].campaign, ads[2].adset], ["C2", "Sans nom"]);
+});
+
+test("campagne et ensemble renommés : toutes leurs pubs prennent le dernier nom", async () => {
+  const { ads } = await loadAdReport("u1", "l3", 0);
+  assert.equal(ads.length, 2);
+  for (const a of ads) assert.deepEqual([a.campaign, a.adset, a.campaignKey, a.adsetKey], ["Après", "Ens2", "id:9", "id:8"]);
 });
 
 test("un lien précis exclut les autres", async () => {

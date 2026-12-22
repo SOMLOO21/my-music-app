@@ -5,7 +5,8 @@ const SEARCH = /(^|\.)(google|bing|duckduckgo|qwant|ecosia|yahoo|search\.brave|s
 
 /** Valeur brute stockée en base (une par vue / clic). */
 export function detectSource(url: URL, referer: string | undefined, ua: string) {
-  const utm = url.searchParams.get('utm_source');
+  const raw = url.searchParams.get('utm_source') || '';
+  const utm = raw.includes('{{') ? '' : cleanSource(raw); // {{…}} : aperçu Meta non remplacé
   if (utm) return isPaidMedium(url.searchParams.get('utm_medium')) ? paidSource(utm) : normalizeUtm(utm);
   if (url.searchParams.get('gclid')) return 'google_ads';
   if (url.searchParams.get('ttclid')) return 'tiktok_ads';
@@ -39,6 +40,9 @@ export function detectSource(url: URL, referer: string | undefined, ua: string) 
   return 'direct';
 }
 
+/** Lettres, chiffres, « _ . - » : même valeur stockée pour l'ouverture et pour le clic. */
+const cleanSource = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
 /** Trafic marqué payant (utm_medium=paid). Meta envoie fb, ig, msg (Messenger), an (Audience Network) ou th (Threads). */
 function paidSource(utm: string) {
   const s = normalizeUtm(utm);
@@ -46,8 +50,7 @@ function paidSource(utm: string) {
   return s === 'tiktok' ? 'tiktok_ads' : s;
 }
 
-function normalizeUtm(v: string) {
-  const s = v.toLowerCase().trim().slice(0, 40);
+function normalizeUtm(s: string) {
   if (/^(ig|insta|instagram)/.test(s)) return 'instagram';
   if (/^(fb|facebook)/.test(s)) return 'facebook';
   if (/^(meta|meta_ads|facebook_ads)$/.test(s)) return 'meta_ads';

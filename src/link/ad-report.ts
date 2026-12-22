@@ -2,7 +2,8 @@
 import { sql } from '@/lib/sql';
 
 export type Perf = { views: number; clicks: number; spotify: number };
-export type AdRow = Perf & { campaign: string; adset: string; ad: string };
+/** campaignKey / adsetKey : identifiant Meta, ou nom à défaut (pubs d'avant l'identifiant). */
+export type AdRow = Perf & { campaign: string; adset: string; campaignKey: string; adsetKey: string; ad: string };
 export type AdReport = {
   ads: AdRow[];
   placements: (Perf & { placement: string })[];
@@ -11,7 +12,7 @@ export type AdReport = {
   devices: { device: string; views: number; clicks: number }[];
 };
 
-type Row = { campaign: string | null; adset: string | null; ad: string | null; ad_id: string | null; placement: string | null; views: number; clicks: number; spotify: number; last: number };
+type Row = { campaign: string | null; adset: string | null; ad: string | null; ad_id: string | null; placement: string | null; campaign_id: string | null; adset_id: string | null; views: number; clicks: number; spotify: number; last: number };
 
 const byPerf = (a: Perf, b: Perf) => b.spotify - a.spotify || b.views - a.views;
 const name = (v: string | null) => v || 'Sans nom';
@@ -23,16 +24,22 @@ export async function loadAdReport(userId: string, linkId: string | 'all', since
   const counts = `SUM(e.type = 'view') AS views, SUM(e.type = 'click') AS clicks`;
   const [rows, countries, devices] = await Promise.all([
     q<Row>(
-      `SELECT e.campaign, e.adset, e.ad, e.ad_id, e.placement, ${counts},
+      `SELECT e.campaign, e.adset, e.ad, e.ad_id, e.placement, e.campaign_id, e.adset_id, ${counts},
          SUM(e.type = 'click' AND e.platform = 'spotify') AS spotify, MAX(e.created_at) AS last
-       ${scope} AND COALESCE(e.campaign, e.adset, e.ad, e.ad_id, e.placement) IS NOT NULL
-       GROUP BY e.campaign, e.adset, e.ad, e.ad_id, e.placement ORDER BY last DESC`,
+       ${scope} AND COALESCE(e.campaign, e.adset, e.ad, e.ad_id, e.placement, e.campaign_id, e.adset_id) IS NOT NULL
+       GROUP BY e.campaign, e.adset, e.ad, e.ad_id, e.placement, e.campaign_id, e.adset_id ORDER BY last DESC`,
     ),
     q<{ code: string | null; views: number; clicks: number }>(`SELECT e.country AS code, ${counts} ${scope} GROUP BY e.country ORDER BY views DESC, clicks DESC`),
     q<{ device: string; views: number; clicks: number }>(`SELECT COALESCE(e.device, 'desktop') AS device, ${counts} ${scope} GROUP BY 1 ORDER BY views DESC, clicks DESC`),
   ]);
 
-  // Lignes les plus récentes d'abord : la première vue pour une pub donne son nom actuel
+  // Lignes les plus récentes d'abord : la première vue pour un identifiant donne son nom actuel
+  const names = new Map<string, string>();
+  const latest = (kind: string, id: string | null, label: string | null) => {
+    const key = id ? `id:${id}` : name(label);
+    if (!names.has(kind + key)) names.set(kind + key, name(label));
+    return { key, label: names.get(kind + key)! };
+  };
   const ads = new Map<string, AdRow>();
   const placements = new Map<string, Perf & { placement: string }>();
   const add = (to: Perf, r: Row) => {
@@ -42,7 +49,8 @@ export async function loadAdReport(userId: string, linkId: string | 'all', since
   };
   for (const r of rows.results) {
     const key = r.ad_id ? `id:${r.ad_id}` : JSON.stringify([r.campaign, r.adset, r.ad]);
-    if (!ads.has(key)) ads.set(key, { campaign: name(r.campaign), adset: name(r.adset), ad: name(r.ad), views: 0, clicks: 0, spotify: 0 });
+    const campaign = latest('c', r.campaign_id, r.campaign), adset = latest('s', r.adset_id, r.adset);
+    if (!ads.has(key)) ads.set(key, { campaign: campaign.label, adset: adset.label, campaignKey: campaign.key, adsetKey: adset.key, ad: name(r.ad), views: 0, clicks: 0, spotify: 0 });
     add(ads.get(key)!, r);
     const place = r.placement || 'Non précisé';
     if (!placements.has(place)) placements.set(place, { placement: place, views: 0, clicks: 0, spotify: 0 });

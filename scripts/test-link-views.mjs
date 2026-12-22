@@ -6,7 +6,7 @@ import { esc } from "../src/link/html.ts";
 import { adPerformance, audience } from "../src/link/views/ads.ts";
 
 const empty = { ads: [], placements: [], countries: [], devices: [] };
-const row = (o) => ({ campaign: "C", adset: "E", ad: "P", views: 100, clicks: 40, spotify: 31, ...o });
+const row = (o) => { const r = { campaign: "C", adset: "E", ad: "P", views: 100, clicks: 40, spotify: 31, ...o }; return { campaignKey: r.campaign, adsetKey: r.adset, ...r }; };
 const perf = (...ads) => String(adPerformance({ ...empty, ads }));
 
 test("taux = clics Spotify / ouvertures", () => assert.match(perf(row()), /31 %/));
@@ -28,6 +28,11 @@ test("campagnes triées par clics Spotify, avec leur total", () => {
   const page = perf(row({ campaign: "Petite", spotify: 9, ad: "a" }), row({ campaign: "Grande", spotify: 8, ad: "b" }), row({ campaign: "Grande", spotify: 7, ad: "c" }));
   assert.ok(page.indexOf("Grande") < page.indexOf("Petite"));
   assert.match(page, /Grande[\s\S]*?200[\s\S]*?15[\s\S]*?80/);
+});
+
+test("deux campagnes différentes du même nom restent séparées", () => {
+  const page = perf(row({ campaignKey: "id:1" }), row({ campaignKey: "id:2" }));
+  assert.equal(page.split('class="lv1"').length - 1, 2);
 });
 
 test("aucune pub : explique où coller le texte de suivi", () => {

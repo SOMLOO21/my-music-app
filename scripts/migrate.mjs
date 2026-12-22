@@ -17,8 +17,11 @@ const done = new Set((await db.execute("SELECT name FROM _migrations")).rows.map
 const dir = path.join(process.cwd(), "migrations");
 for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
   if (done.has(file)) continue;
-  await db.executeMultiple(fs.readFileSync(path.join(dir, file), "utf8"));
-  await db.execute({ sql: "INSERT INTO _migrations (name, applied_at) VALUES (?, ?)", args: [file, new Date().toISOString()] });
+  if (!/^[\w.-]+$/.test(file)) throw new Error(`Nom de migration invalide : ${file}`);
+  // Tout ou rien : une migration interrompue est annulée et repart de zéro au prochain passage
+  await db.executeMultiple(
+    `BEGIN IMMEDIATE;\n${fs.readFileSync(path.join(dir, file), "utf8")}\nINSERT INTO _migrations (name, applied_at) VALUES ('${file}', '${new Date().toISOString()}');\nCOMMIT;`,
+  );
   console.log(`✓ ${file}`);
 }
 console.log("Base à jour.");

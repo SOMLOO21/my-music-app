@@ -472,8 +472,8 @@ async function logEvent(c: Context<AppEnv>, linkId: string, type: string, platfo
   const device = /iphone|ipad|ipod/i.test(ua) ? 'ios' : /android/i.test(ua) ? 'android' : 'desktop';
   const country = c.req.header('x-vercel-ip-country') || null;
   await db
-    .prepare('INSERT INTO ml_events (link_id, type, platform, country, source, device, created_at, campaign, adset, ad, ad_id, placement) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(linkId, type, platform, country, (source || 'direct').slice(0, 40), device, Date.now(), ad?.campaign ?? null, ad?.adset ?? null, ad?.ad ?? null, ad?.adId ?? null, ad?.placement ?? null)
+    .prepare('INSERT INTO ml_events (link_id, type, platform, country, source, device, created_at, campaign, adset, ad, ad_id, placement, campaign_id, adset_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(linkId, type, platform, country, (source || 'direct').slice(0, 40), device, Date.now(), ad?.campaign ?? null, ad?.adset ?? null, ad?.ad ?? null, ad?.adId ?? null, ad?.placement ?? null, ad?.campaignId ?? null, ad?.adsetId ?? null)
     .run();
 }
 

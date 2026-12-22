@@ -8,8 +8,8 @@ const u = (q) => new URL("https://x.fr/l/a?" + q);
 const src = (q, ref, ua = "") => detectSource(u(q), ref, ua);
 
 test("lit campagne, ensemble, pub, identifiant et placement, et les conserve jusqu'au clic", () => {
-  const tag = adTagFromUrl(u("utm_source=ig&utm_medium=paid&utm_campaign=STREAM&utm_term=AF&utm_content=" + encodeURIComponent("L'été & <b>") + "&mml_placement=Instagram_Reels&mml_ad=123"));
-  assert.deepEqual(tag, { campaign: "STREAM", adset: "AF", ad: "L'été & <b>", adId: "123", placement: "Instagram_Reels" });
+  const tag = adTagFromUrl(u("utm_source=ig&utm_medium=paid&utm_campaign=STREAM&utm_term=AF&utm_content=" + encodeURIComponent("L'été & <b>") + "&mml_placement=Instagram_Reels&mml_ad=123&mml_campaign=11&mml_adset=12"));
+  assert.deepEqual(tag, { campaign: "STREAM", adset: "AF", ad: "L'été & <b>", adId: "123", placement: "Instagram_Reels", campaignId: "11", adsetId: "12" });
   const fields = adTagFields(tag);
   assert.deepEqual(adTagFromFields((k) => fields[k]), tag);
   assert.deepEqual(adTagFields(null), {});
@@ -47,5 +47,11 @@ test("fbclid seul est classé par origine, sinon Meta non précisé", () => {
 });
 
 test("texte de suivi exact", () => {
-  assert.equal(TRACKING_TEXT, "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}");
+  assert.equal(TRACKING_TEXT, "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&mml_placement={{placement}}&mml_ad={{ad.id}}&mml_campaign={{campaign.id}}&mml_adset={{adset.id}}");
+});
+
+test("une source personnalisée est nettoyée, un texte non remplacé est ignoré", () => {
+  assert.equal(src("utm_source=Story%20d%C3%A9cembre"), "story-decembre");
+  assert.equal(src("utm_source={{site_source_name}}&utm_medium=paid"), "direct");
+  assert.equal(src("utm_source=%20"), "direct");
 });
