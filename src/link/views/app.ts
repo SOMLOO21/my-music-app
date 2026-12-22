@@ -1,3 +1,4 @@
+import { ADS_CSS, trackingBox } from './ads';
 import { h, layout, raw, type Safe } from '../html';
 import { PLATFORMS, PLATFORM_BY_KEY, iconTile, parsePlatforms } from '../platforms';
 import { parseCustomLinks, MAX_CUSTOM_LINKS, type CustomLink } from '../custom-links';
@@ -605,6 +606,7 @@ export function settingsPage(user: User, msg?: { err?: string; ok?: string }) {
       <div class="field"><label>Code d'événement test (facultatif)</label><input name="test_event_code" value="${user.test_event_code ?? ''}" placeholder="TEST12345"><div class="hint">Pour vérifier la réception dans l'onglet « Tester les événements ». Vide-le une fois les tests terminés.</div></div>
       <button class="btn lg">Enregistrer</button>
     </form>
+    <div class="card panel" style="margin-top:18px"><h2>Suivre tes pubs</h2>${trackingBox()}</div>
     <div class="card panel" style="margin-top:18px">
       <h2>Événements envoyés</h2>
       <table class="table">
@@ -615,5 +617,5 @@ export function settingsPage(user: User, msg?: { err?: string; ok?: string }) {
       <p class="hint">Chaque événement part du navigateur (pixel) et du serveur (Conversions API) avec le même event_id : Meta dédoublonne. Crée une conversion personnalisée sur <b>Click_Spotify</b> pour optimiser tes campagnes sur les clics Spotify. Les événements ne sont envoyés qu'après acceptation des cookies par le fan.</p>
     </div>
   </main>`;
-  return shell(user, 'Pixel Meta', body, 'settings');
+  return shell(user, 'Pixel Meta', body, 'settings', ADS_CSS);
 }

@@ -2,6 +2,8 @@ import { h, raw, type Safe } from '../html';
 import { PLATFORM_BY_KEY, iconTile } from '../platforms';
 import { SOURCE_GROUPS } from '../sources';
 import type { User } from '../types';
+import type { AdReport } from '../ad-report';
+import { ADS_CSS, adPerformance, audience } from './ads';
 import { shell } from './app';
 
 export type LinkRow = {
@@ -111,7 +113,7 @@ const CSS = `
 @media (max-width:860px){.stats{grid-template-columns:1fr 1fr}}@media (max-width:560px){.stats{grid-template-columns:1fr}.pie{grid-template-columns:1fr;justify-items:center}.filters select{min-width:0;width:100%}}
 `;
 
-export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number; linkId: string; allLinks: { id: string; title: string; artist: string }[] }) {
+export function globalStatsPage(user: User, s: GlobalStats, report: AdReport, opts: { days: number; linkId: string; allLinks: { id: string; title: string; artist: string }[] }) {
   const ctr = s.views ? ((s.clicks / s.views) * 100).toFixed(1).replace('.', ',') : '0';
   const qs = (o: Record<string, string | number>) => '?' + new URLSearchParams({ days: String(opts.days), link: opts.linkId, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) });
 
@@ -163,6 +165,8 @@ export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number
       <div class="card stat" title="Parmi les visiteurs à qui la fenêtre cookies a été proposée"><b>${s.consent.shown ? `${pct(s.consent.granted, s.consent.shown)} %` : '—'}</b><span>Cookies acceptés</span>${s.consent.shown ? h`<small>${fmt(s.consent.granted)} acceptés · ${fmt(s.consent.denied)} refusés · ${fmt(Math.max(0, s.consent.shown - s.consent.granted - s.consent.denied))} sans réponse</small>` : h`<small>Pas encore de données</small>`}</div>
     </div>
 
+    ${adPerformance(report)}
+
     <div class="pies">
       <div class="card panel">
         <h2>Plateforme cliquée</h2>
@@ -181,9 +185,11 @@ export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number
         <div class="pie">${donut(sourceSlices, 'ouvertures')}${
           totalSourceViews ? legend(sourceSlices, totalSourceViews, (x) => fmt(sourceClicks(x.label))) : h`<p class="muted small">Pas encore de données.</p>`
         }</div>
-        <p class="hint" style="margin-top:14px">Pub Meta = clic sur une pub (fbclid). Instagram / Facebook / TikTok = lien en bio, story ou post (détecté par le navigateur de l'app). Pour être sûr, ajoute <code>?utm_source=instagram</code> à ton lien.</p>
+        <p class="hint" style="margin-top:14px">Pub Meta = pub avec le texte de suivi. Les données plus anciennes peuvent contenir des clics non publicitaires. Instagram / Facebook / TikTok = lien en bio, story ou post (détecté par le navigateur de l'app). Pour être sûr, ajoute <code>?utm_source=instagram</code> à ton lien.</p>
       </div>
     </div>
+
+    ${audience(report)}
 
     <div class="card panel" style="margin-top:16px">
       <h2>Par smart link</h2>
@@ -227,5 +233,5 @@ export function globalStatsPage(user: User, s: GlobalStats, opts: { days: number
         var x=Math.min(e.clientX+14,window.innerWidth-t.offsetWidth-8);t.style.left=x+'px';t.style.top=(e.clientY+14)+'px';});
     })();
   </script>`;
-  return shell(user, 'Statistiques', body, 'stats', CSS);
+  return shell(user, 'Statistiques', body, 'stats', CSS + ADS_CSS);
 }

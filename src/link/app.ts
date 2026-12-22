@@ -16,6 +16,7 @@ import { env, type Link, type User } from './types';
 import { adminPage, dashboard, editor, emptyForm, landing, linkToForm, settingsPage, type LinkForm, type LinkSummary } from './views/app';
 import { globalStatsPage, type GlobalStats, type LinkRow } from './views/stats';
 import { detectSource, sourceGroup } from './sources';
+import { loadAdReport } from './ad-report';
 import { adTagFromFields, adTagFromUrl, type AdTag } from './ads';
 import { publicPage } from './views/public';
 import { sanitizeTheme } from './theme';
@@ -203,7 +204,8 @@ app.get('/link/stats', async (c) => {
     .bind(user.id)
     .all<{ id: string; title: string; artist: string }>();
   const linkId = allLinks.some((l) => l.id === c.req.query('link')) ? c.req.query('link')! : 'all';
-  return html(c, globalStatsPage(user, await loadStats(user.id, linkId, days), { days, linkId, allLinks }));
+  const [stats, report] = await Promise.all([loadStats(user.id, linkId, days), loadAdReport(user.id, linkId, Date.now() - days * 86400_000)]);
+  return html(c, globalStatsPage(user, stats, report, { days, linkId, allLinks }));
 });
 
 app.get('/link/settings', (c) => html(c, settingsPage(c.get('user'))));
